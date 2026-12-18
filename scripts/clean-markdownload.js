@@ -6,9 +6,14 @@ const postsDir = path.resolve("src/content/posts");
 function normalizeUrl(url) {
 	return url
 		.trim()
+		.replace(/\\_/g, "_")
 		.replace(/^https:\/(?!\/)/, "https://")
 		.replace(/^http:\/(?!\/)/, "http://")
 		.replace(/(?:%5D|\])\(https?:\/\/.*$/i, "");
+}
+
+function unescapeMarkdownText(value) {
+	return value.replace(/\\([\\`*_{}\[\]()#+\-.!])/g, "$1");
 }
 
 function cleanNestedLinks(text) {
@@ -44,7 +49,7 @@ function cleanNestedLinks(text) {
 }
 
 function cleanImageOnlyLine(line) {
-	const match = line.match(/^(\s*(?:>\s*)?)(?:\[)?!\[([^\]]*)\]\(/);
+	const match = line.match(/^(\s*(?:>\s*)?)(?:\\?\[)?!\\?\[([^\\\]]*)\\?\]\(/);
 	if (!match) {
 		return null;
 	}
@@ -62,11 +67,26 @@ function cleanImageOnlyLine(line) {
 		return "";
 	}
 
-	const title = line.match(/"([^"]+)"/)?.[1];
-	const alt = match[2] || "";
+	const title = unescapeMarkdownText(line.match(/"([^"]+)"/)?.[1] || "");
+	const alt = unescapeMarkdownText(match[2] || "");
 	const url = usableUrls[0];
 
 	return `${match[1]}![${alt}](${url}${title ? ` "${title}"` : ""})`;
+}
+
+function cleanInlineEmojis(line) {
+	return line.replace(
+		/!\\?\[(:[a-z0-9_+\\-]+:)\\?\]\(\[(https?:\/{1,2}[^\s\])"]+?)\]\((https?:\/{1,2}[^\s)"]+?)\)(?:\s+"([^"]*)")?\)/gi,
+		(fullMatch, rawAlt, rawUrl, _duplicateUrl, rawTitle = "") => {
+			if (!/\/(?:images\/)?emoji\//i.test(rawUrl)) {
+				return fullMatch;
+			}
+
+			const alt = unescapeMarkdownText(rawAlt);
+			const title = unescapeMarkdownText(rawTitle);
+			return `![${alt}](${normalizeUrl(rawUrl)}${title ? ` "${title}"` : ""})`;
+		},
+	);
 }
 
 function cleanInlineEmojiLine(line) {
@@ -127,12 +147,13 @@ function cleanLine(line) {
 		return imageLine;
 	}
 
-	const heading = line.match(/^(#{1,6}\s+)(.*)$/);
+	const inlineCleaned = cleanInlineEmojis(line);
+	const heading = inlineCleaned.match(/^(#{1,6}\s+)(.*)$/);
 	if (heading) {
 		return `${heading[1]}${cleanHeadingBody(heading[2])}`;
 	}
 
-	return cleanNestedLinks(line)
+	return cleanNestedLinks(inlineCleaned)
 		.replace(/\]\(\[(https?:\/\/[^\]\s)]+)\]\(\1\)\)/g, "]($1)")
 		.replace(/\]\(\[(https?:\/\/[^\]\s)]+)\]\((https?:\/\/[^\]\s)]+)\)\)/g, "]($2)")
 		.replace(/(\[[^\]]+\]\(https?:\/\/[^\s)]+)\]\(https?:\/\/[^\s)]+\)\)/g, "$1)");
