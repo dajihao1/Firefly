@@ -12,8 +12,10 @@ content:
     view:
       fields: [title, published, category, draft, pinned]
       primary: title
-      sort: published
-      order: desc
+      sort: [published]
+      default:
+        sort: published
+        order: desc
     fields:
       - name: title
         label: 标题
