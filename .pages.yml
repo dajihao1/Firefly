@@ -72,10 +72,9 @@ content:
         required: false
       - name: body
         label: 正文
-        type: rich-text
+        type: code
         options:
           format: markdown
-          switcher: true
 
   - name: site-config
     label: 站点配置代码
